@@ -1,10 +1,19 @@
-# Clinic Assistant & Document Search
+# AI automation with n8n
 
-**Two independent n8n workflows** · Arabic and English appointment booking · Document retrieval with source filenames
+**Clinic appointments on Telegram and document search over Google Drive**
 
-A patient wants to change a booking without seeing anyone else’s schedule. A doctor needs to see the entire day. A separate document assistant needs to explain where an answer came from. We explored these problems through two prototypes that share an automation platform but have separate triggers and data stores.
+We built these two prototypes together while applying what we learned in the two-week data science and analytics training at the Egyptian Banking Institute (EBI). Both start with a conversation. What happens next depends on what the user is asking for.
 
-[Booking walkthrough](#booking-walkthrough) · [Document search](#document-search) · [Full workflow maps](WORKFLOWS.md) · [Setup](#run-the-project) · [Test results](#what-we-tested)
+| | Clinic Assistant | Document Assistant |
+| --- | --- | --- |
+| Example request | “Cancel my appointment on Saturday.” | “How many leave days can I carry over?” |
+| What the workflow checks | Who sent the message, who owns the booking and whether it is still upcoming | Which passages from uploaded files are relevant to the question |
+| What it can do | Change Calendar events and booking records, then attempt an email notification | Retrieve up to five passages and ask Gemini to answer with a filename |
+| Where to start | [Clinic export](Clinic%20Assistant%20%28Merged%29.json) · [Booking walkthrough](#booking-walkthrough) | [RAG export](RAG%20-%20Drive%20to%20Supabase%20Chat.json) · [Document search](#document-search) |
+
+The two workflows run independently. Clinic records are never sent to the document index by these exports.
+
+[Full workflow maps](WORKFLOWS.md) · [Setup](#run-the-project) · [Tests and limitations](#what-we-tested) · [Technical notes and SQL](CONTEXT.md)
 
 ## Team Members
 
@@ -19,18 +28,13 @@ We designed and worked on both workflows together.
 
 ## Booking walkthrough
 
-**What if two people book the same 10 AM slot?** Calendar availability can change between a read and a write. Our clinic prototype checks the saved bookings a second time and includes a cleanup path for competing requests.
+A patient sends **“ممكن أحجز يوم السبت الساعة ١٠ الصبح؟”** (“Could I book Saturday at 10 AM?”). The Groq agent asks for missing details, summarizes the request and asks for confirmation. Its appointment tool passes the Telegram chat ID separately from the details the model extracts.
 
-<p align="center">
-  <img src="docs/02-Booking-workflow.svg" width="48%" alt="From private Telegram text to a reservation" />
-  <img src="docs/01-Booking-conflict.svg" width="48%" alt="Two competing requests and the first confirmed row rule" />
-</p>
+The distinction matters when a patient knows someone else’s booking reference. In our local test, patient B supplied patient A’s reference. The rules node rejected the request before it could reach the Calendar deletion step.
 
-*Illustrated paths from the exported workflow. [Explore the node connections](WORKFLOWS.md#clinic-assistant).*
+### From request to confirmation
 
-### Follow one request
-
-A patient sends “ممكن أحجز يوم السبت الساعة ١٠ الصبح؟” in a private Telegram chat. The agent collects the missing details. The following sequence illustrates the successful path with an available future Saturday.
+The diagram follows a reservation through the exported nodes. It also shows why checking availability once can leave two patients competing for the same time.
 
 ```mermaid
 sequenceDiagram
@@ -71,6 +75,22 @@ The tool maps `chat_id` directly from the Telegram trigger. The agent supplies t
 
 **Clinic hours** · Saturday through Thursday, 10:00–18:00 Cairo time. Appointments start on the hour or half hour, with the last start at 17:30. The booking window extends 30 days ahead.
 
+### Cancellation and rescheduling
+
+The cancellation branch deletes the Calendar event, marks the matching sheet row as cancelled and checks who initiated the action. A doctor-initiated cancellation triggers an apology email. A patient cancelling their own booking skips that email.
+
+Rescheduling uses two operations. The prompt instructs the agent to reserve the new time before cancelling the old one. This protects the existing appointment when the new slot is unavailable, but a patient already at the two-booking limit cannot reserve a third slot.
+
+<details>
+<summary>View the reservation and competing-booking diagrams</summary>
+
+<p align="center">
+  <img src="docs/02-Booking-workflow.svg" width="48%" alt="From private Telegram text to a reservation" />
+  <img src="docs/01-Booking-conflict.svg" width="48%" alt="Two competing requests and the first confirmed row rule" />
+</p>
+
+</details>
+
 ### Failure handling
 
 - **Sheets write fails after event creation.** The error branch attempts to delete the Calendar event and returns a failed reservation.
@@ -88,7 +108,15 @@ The second workflow explores retrieval-augmented generation (RAG) over a dedicat
 
 **Questions.** The chat agent can call `search_documents` to retrieve up to five matches through `match_documents`. Its prompt asks for the source filename and a clear response when evidence is missing. The chat side still needs live verification.
 
-**Example acceptance test.** Upload a fictional handbook that explicitly grants 21 leave days. Ask about leave, then ask about a dental policy absent from the file. Expect the filename with the first answer and a missing-information reply for the second.
+**Try it with a fictional document.** Create `Handbook.txt` containing “Employees may carry over up to six days of unused leave.” Upload it after enabling the trigger. Check that the stored chunks include `file_name` and `file_id`.
+
+| Ask | Expected response |
+| --- | --- |
+| How many days can I carry over? | Six days, citing `Handbook.txt`. |
+| ينفع أرحّل كام يوم للسنة الجاية؟ | The same answer in Arabic, with the source. |
+| Does the company cover dental care? | The document does not say. |
+
+These are acceptance criteria for the chat path. The retrieval prompt alone cannot guarantee them.
 
 Edits and deletions are not synchronized. Repeated indexing can create duplicate chunks.
 
