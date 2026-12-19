@@ -1,4 +1,4 @@
-# Two n8n workflows: a Telegram clinic bot and a Drive-to-Supabase RAG assistant
+# AI Automation n8n workflows: a Telegram clinic bot and a Drive-to-Supabase RAG assistant
 
 Two automations built with [n8n](https://n8n.io), AI agents and free-tier services.
 
