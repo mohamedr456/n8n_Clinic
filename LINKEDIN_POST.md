@@ -1,21 +1,14 @@
-Two patients ask for the same 10 AM appointment. Both requests pass the calendar check. Who gets the slot?
+During my two weeks at the Egyptian Banking Institute (EBI), I worked with Abdallah Ragab, Anas Okka and Youssef Joseph on two n8n projects as part of our data science and analytics training.
 
-That question shaped how we built our bilingual Telegram clinic assistant in n8n.
+One of the most useful tests we ran was trying to cancel someone else’s appointment.
 
-The assistant handles the conversation in Arabic or English. A JavaScript step checks the Telegram chat ID, booking limits and appointment ownership before the workflow can make changes.
+We’d built a Telegram assistant that lets patients book, check and cancel clinic appointments in Arabic or English. In the test, we gave one patient the other’s booking reference. The workflow checked the Telegram chat ID against the booking record and rejected the request.
 
-For competing bookings, the workflow reads Google Sheets again after saving. The first confirmed row for that time wins. The other branch removes the duplicate calendar event, marks the row as cancelled and emails the patient.
+Our second project was a document assistant. We used Gemini and Supabase to index files from Google Drive and designed the chat to point back to the source file. Our test plan includes asking about dental coverage using a handbook that never mentions it. The answer we’re looking for is simply “The handbook doesn’t say.”
 
-Testing uncovered a gap. If the second read finds no matching rows, the current code still treats the booking as a win. Our next improvement would be to pause confirmation until the booking can be verified.
+What stuck with me was how useful those negative examples were. They made us spell out exactly when the assistant should act, when it should stop, and why.
 
-We also built a separate document assistant. It indexes new Google Drive files using Gemini embeddings and Supabase pgvector. The chat prompt asks the assistant to name its source or say when the files don’t contain the answer.
+We’ve shared the workflows, diagrams and local tests here.
+https://github.com/mohamedr456/n8n_Clinic
 
-We ran eight local checks on the booking logic. Document indexing was tested separately. Live end-to-end validation is still pending.
-
-We worked on both workflows together.
-
-Abdallah Ragab · Anas Okka · Mohamed Rabea · Youssef Joseph
-
-How would you handle two simultaneous bookings if Google Sheets had to stay part of the workflow?
-
-#n8n #WorkflowAutomation #AIEngineering #RAG #Supabase
+#n8n #DataScience #RAG
