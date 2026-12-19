@@ -1,67 +1,122 @@
-# AI Automation n8n workflows: a Telegram clinic bot and a Drive-to-Supabase RAG assistant
+# Clinic Assistant & Document Search
 
-Two automations built with [n8n](https://n8n.io), AI agents and free-tier services.
+**Two independent n8n workflows** · Arabic and English appointment booking · Document retrieval with source filenames
 
-| Workflow | What it does | Stack |
-|---|---|---|
-| **Clinic Assistant (Merged)** | A Telegram receptionist that books, lists and cancels appointments. Only the doctor can see the schedule | Telegram, Groq (LLM), Google Calendar, Google Sheets, Gmail |
-| **RAG - Drive to Supabase Chat** | Index files from a Drive folder, then chat with them | Google Drive, Gemini (embeddings and chat), Supabase pgvector |
+A patient wants to change a booking without seeing anyone else’s schedule. A doctor needs to see the entire day. A separate document assistant needs to explain where an answer came from. We explored these problems through two prototypes that share an automation platform but have separate triggers and data stores.
 
-## Files
+[Booking walkthrough](#booking-walkthrough) · [Document search](#document-search) · [Full workflow maps](WORKFLOWS.md) · [Setup](#run-the-project) · [Test results](#what-we-tested)
 
-- `Clinic Assistant (Merged).json`: importable n8n workflow
-- `RAG - Drive to Supabase Chat.json`: importable n8n workflow
-- `CONTEXT.md`: full technical documentation (architecture, rules, SQL, test plan)
-- `LINKEDIN_POST.md`: a post about the project
+## Team Members
 
-## 1. Clinic Assistant
+We designed and worked on both workflows together.
 
-Patients chat with the bot on Telegram, in English or Arabic, and can book, list and cancel their own appointments. The doctor can also see the day's booked and free slots and cancel any booking.
+| Name | GitHub | LinkedIn |
+| --- | --- | --- |
+| Abdallah Ragab | [@abdallah-ragab](https://github.com/abdallah-ragab) | [Abdallah Ragab](https://www.linkedin.com/in/abdallah-ragab-819b15356/) |
+| Anas Okka | [@OKKA5](https://github.com/OKKA5) | [Anas Okka](https://www.linkedin.com/in/anas-okka-a4a32b263/) |
+| Mohamed Rabea | [@mohamedr456](https://github.com/mohamedr456) | [Mohamed Rabea](https://www.linkedin.com/in/mohamed-rabea-991373261/) |
+| Youssef Joseph | [@Jox7](https://github.com/Jox7) | [Youssef Joseph](https://www.linkedin.com/in/youssef-joseph/) |
 
-Highlights:
-- **Authorisation in code, not in the prompt.** The user's identity comes from Telegram, and a Code node enforces every rule, so the model cannot be talked into leaking schedules.
-- **Race-condition handling.** If two people book the same slot at the same moment, one wins. The other gets an email saying someone just booked it.
-- **Doctor cancellations** send the patient an apology email.
-- **Resilience.** A backup model and retries cope with rate limits.
-- **Calendar and Sheet kept in sync**, with a rollback if saving fails.
+## Booking walkthrough
 
-Rules: Saturday to Thursday, 10:00 to 18:00, 30-minute slots, up to 30 days ahead, at most 2 upcoming bookings per patient.
+**What if two people book the same 10 AM slot?** Calendar availability can change between a read and a write. Our clinic prototype checks the saved bookings a second time and includes a cleanup path for competing requests.
 
+<p align="center">
+  <img src="docs/02-Booking-workflow.svg" width="48%" alt="From private Telegram text to a reservation" />
+  <img src="docs/01-Booking-conflict.svg" width="48%" alt="Two competing requests and the first confirmed row rule" />
+</p>
+
+*Illustrated paths from the exported workflow. [Explore the node connections](WORKFLOWS.md#clinic-assistant).*
+
+### Follow one request
+
+A patient sends “ممكن أحجز يوم السبت الساعة ١٠ الصبح؟” in a private Telegram chat. The agent collects the missing details. The following sequence illustrates the successful path with an available future Saturday.
+
+```mermaid
+sequenceDiagram
+    participant T as Telegram
+    participant A as Groq agent
+    participant R as Appointment rules
+    participant S as Google Sheets
+    participant C as Calendar
+    T->>A: Private text and chat ID
+    A->>R: Request a reservation
+    R->>S: Read confirmed appointments
+    R->>R: Check identity, time and limits
+    R->>C: Check availability and create event
+    C-->>R: Event ID
+    R->>S: Append booking with event ID
+    R->>S: Read slot again
+    alt First confirmed row belongs to this booking
+        R->>R: Attempt confirmation via Gmail
+        R-->>A: Reservation success
+    else Another confirmed row comes first
+        R->>C: Remove duplicate event
+        R->>S: Mark duplicate cancelled
+        R-->>A: Slot taken
+    end
+    A-->>T: Reply in the patient's language
 ```
-Telegram -> AI agent -> manage_appointments tool
-                           -> Check Rules -> Calendar / Sheet / Gmail
+
+### Who can do what?
+
+| Request | Decision |
+| --- | --- |
+| List my appointments | Return only upcoming confirmed rows for the Telegram chat ID. |
+| Cancel a booking | Match an upcoming booking reference against the caller’s own rows. The configured doctor can cancel any upcoming booking. |
+| Show the daily schedule | Restrict the schedule to the doctor. The free slots are calculated from Sheets, so unrelated Calendar events may still block a reservation. |
+| Book a new appointment | Validate name, email and time. Reject duplicates and more than two upcoming bookings per patient. |
+
+The tool maps `chat_id` directly from the Telegram trigger. The agent supplies the requested action and appointment details. The JavaScript node `Check Rules` applies the access checks. Typing “I’m the doctor” cannot change the mapped ID.
+
+**Clinic hours** · Saturday through Thursday, 10:00–18:00 Cairo time. Appointments start on the hour or half hour, with the last start at 17:30. The booking window extends 30 days ahead.
+
+### Failure handling
+
+- **Sheets write fails after event creation.** The error branch attempts to delete the Calendar event and returns a failed reservation.
+- **Two confirmed bookings share a start time.** The first matching sheet row wins. The later branch attempts cleanup and a slot-taken email. This depends on row order and cannot guarantee exclusive access.
+- **No matching rows appear on recheck.** The current code still returns `won: true`. A safer next step is to retry the read and withhold confirmation until the booking is visible.
+- **Gmail fails.** Email nodes continue after errors. A successful booking result alone cannot confirm delivery.
+
+## Document search
+
+<img align="right" src="docs/04-Document-workflow.svg" width="37%" alt="Drive indexing and question retrieval" />
+
+The second workflow explores retrieval-augmented generation (RAG) over a dedicated Drive folder. It has no connection to the appointment sheet.
+
+**Indexing.** A file-created event starts a download. The loader keeps the file ID and filename with the text. A recursive splitter creates overlapping chunks. Gemini embeds them and Supabase stores the vectors alongside their source text.
+
+**Questions.** The chat agent can call `search_documents` to retrieve up to five matches through `match_documents`. Its prompt asks for the source filename and a clear response when evidence is missing. The chat side still needs live verification.
+
+**Example acceptance test.** Upload a fictional handbook that explicitly grants 21 leave days. Ask about leave, then ask about a dental policy absent from the file. Expect the filename with the first answer and a missing-information reply for the second.
+
+Edits and deletions are not synchronized. Repeated indexing can create duplicate chunks.
+
+<br clear="right" />
+
+## What we tested
+
+<img align="right" src="docs/03-Rule-tests.svg" width="37%" alt="Selected Node.js test output for synthetic bookings" />
+
+**Eight local checks passed.** Run `node tests/booking.cjs` from the repository root with Node.js. The [test script](tests/booking.cjs) executes two JavaScript nodes from the trusted clinic export using mock inputs and a fixed clock.
+
+Four checks cover identity and access. Four cover row ordering, cancelled rows and the empty recheck. The last check records an existing weakness so it can be reproduced.
+
+The [project notes](CONTEXT.md) report a previous manual indexing run that produced two chunks. Live Telegram conversations, Calendar writes, email delivery and source-grounded chat answers still require end-to-end testing.
+
+<br clear="right" />
+
+## Run the project
+
+Both exports are inactive. Use synthetic data, a private test bot and dedicated test accounts.
+
+1. Import [Clinic Assistant](Clinic%20Assistant%20%28Merged%29.json) or [Drive to Supabase Chat](RAG%20-%20Drive%20to%20Supabase%20Chat.json) into n8n. Each workflow runs independently.
+2. **Clinic** — connect Telegram, Groq, Google Sheets, Calendar and Gmail. Replace `YOUR_DOCTOR_CHAT_ID` in both the agent prompt and `Check Rules`. Select the spreadsheet, tab and calendar in every relevant node. Create the header row below.
+3. **Document search** — connect Drive, Gemini and Supabase. Apply the [database setup](CONTEXT.md#23-supabase-setup), select a test folder and use the same embedding model on both paths. Match the configured 3,072 dimensions. Confirm the available chat model before testing.
+4. Check the two-patient example with separate test accounts. Verify both the sheet and calendar after cancellation. Test retrieval with a fictional file before enabling triggers.
+
+```csv
+booking_id,patient_name,start_at,end_at,status,chat_id,email,event_id
 ```
 
-### Setup
-1. Create a Telegram bot with BotFather.
-2. Create a Google Sheet with the columns `booking_id, patient_name, start_at, end_at, status, chat_id, email, event_id`, and a Google Calendar.
-3. Import the JSON, then set the credentials (Telegram, Groq, Google Sheets, Google Calendar, Gmail).
-4. Replace the sheet id and calendar id, and the doctor's chat id (in `Check Rules` and in the AI system message).
-5. Publish.
-
-## 2. RAG: Drive to Supabase
-
-Upload a file to a Drive folder. The workflow downloads it, splits it into 1000-character chunks (200 overlap), embeds them with Gemini and stores them in Supabase. A chat agent searches those chunks and answers with the source file name. If the answer is not in the files, it says so.
-
-```
-Drive upload -> download -> chunk -> embed -> Supabase (pgvector)
-Chat question -> embed -> similarity search -> Gemini answers from the results
-```
-
-### Setup
-1. Create a Supabase project and run the SQL in `CONTEXT.md` section 2.3. This includes the `grant` lines.
-2. Create a Drive folder and put its id in the trigger node.
-3. Import the JSON, then set the credentials (Google Drive, Supabase secret key, Gemini API key).
-4. Publish, upload a file and ask questions in the Chat panel.
-
-Limits: only new files are indexed, with no edit or delete sync. Free Gemini usage may be used by Google, so do not upload private documents.
-
-## Security notes
-
-- Both templates are inactive. Reconnect credentials in n8n. Replace `YOUR_DOCTOR_CHAT_ID` in both locations and select your spreadsheet, sheet tab, calendar and Drive folder in every relevant node. Test with synthetic data before activation.
-- Never commit API keys. n8n stores credentials separately from workflows.
-- Keep the Supabase `service_role` key server-side only.
-
-## Learning notes
-
-The RAG workflow mirrors the manual steps of a Python RAG pipeline: chunk, embed, store, retrieve, generate. Each n8n node corresponds to one of those steps.
+Keep credentials in n8n. The clinic prototype reads the full sheet on each request. Before considering real patient data, review access, retention, external model processing and concurrency controls.

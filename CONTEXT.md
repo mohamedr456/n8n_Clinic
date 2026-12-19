@@ -7,7 +7,7 @@ This file is written for another AI (or developer) who receives it together with
 
 After reading this file you should understand both workflows well enough to import, configure, test and publish them, and to modify them safely.
 
-Owner: Abdallah (Egypt, timezone Africa/Cairo). Both were built on n8n Cloud (`abdallah-workflow.app.n8n.cloud`). The clinic workflow was a university lab task, and the RAG workflow was built while learning Retrieval-Augmented Generation.
+The team worked jointly on both prototypes. See [Team Members](README.md#team-members). The clinic began as a university lab project. The document assistant explores retrieval-augmented generation.
 
 ---
 
@@ -25,7 +25,7 @@ Owner: Abdallah (Egypt, timezone Africa/Cairo). Both were built on n8n Cloud (`a
 
 ### 1.1 Purpose
 
-A Telegram chatbot that acts as a clinic receptionist. Patients book, list and cancel their own appointments. The doctor, and only the doctor, can see the schedule (booked and free slots) and cancel any booking. It merges two earlier workflows ("Clinic" and "Clinic booking management") into one, with edge cases handled and no information leaked to unauthorised people.
+A Telegram chatbot that acts as a clinic receptionist. Patients book, list and cancel their own appointments. The doctor, and only the doctor, can see the schedule (booked and free slots) and cancel any booking. It merges two earlier workflows ("Clinic" and "Clinic booking management") into one, with edge cases handled and access checks in JavaScript.
 
 Status when exported: **published and active** (workflow id `WORKFLOW_ID`).
 
@@ -101,7 +101,7 @@ Check Calendar -> Free And Reserving?
                            -> false: Slot Result (slot is simply not free / check only)
 ```
 
-Race-condition rule: two patients can pass the calendar check at the same moment. After saving, `Recheck Slot` re-reads the sheet and `First To Book?` (Code) picks the **first row in the sheet** for that start time as the winner. The loser has its calendar event removed, its row marked cancelled, and receives a "sorry, someone just booked this slot" email. The winner gets the confirmation email.
+Race-condition rule: two patients can pass the calendar check at the same moment. After saving, `Recheck Slot` re-reads the sheet and `First To Book?` (Code) picks the **first row in the sheet** for that start time as the winner. When no matching row is returned, the code currently treats the request as a winner. See the [local tests](tests/booking.cjs). The loser has its calendar event removed, its row marked cancelled, and receives a "sorry, someone just booked this slot" email. The winner gets the confirmation email.
 
 **Cancel path**
 
@@ -193,7 +193,7 @@ System message: always call `search_documents` before answering, answer only fro
 
 Watched Drive folder: "RAG Knowledge Base", id `DRIVE_FOLDER_ID`.
 
-### 2.3 Supabase setup (already applied to project `prnsqmqzikhimecosidf`, region eu-west-1)
+### 2.3 Supabase setup
 
 Run this on a new project:
 
@@ -290,5 +290,4 @@ A previous indexing run failed with `permission denied for table documents 403`.
 ## 3. Shared conventions
 
 - n8n instance preferences: none saved. Workflows were generated with the n8n Workflow SDK, so node names are descriptive (for example `Check Rules`, `Save To Supabase`).
-- The user is a backend-development learner (aiming at AI backend engineering), so explanations should be step by step, with the reasoning shown. Arabic explanations were requested at times.
 - Secrets (bot tokens, API keys, service keys) never belong in chat or in exported files.
