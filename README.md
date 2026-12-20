@@ -1,6 +1,4 @@
-# AI automation with n8n
-
-**Clinic appointments on Telegram and document search over Google Drive**
+# n8n · Clinic Assistant & Document Search
 
 We built these two prototypes together while applying what we learned in the two-week data science and analytics training at the Egyptian Banking Institute (EBI). Both start with a conversation. What happens next depends on what the user is asking for.
 
@@ -11,7 +9,11 @@ We built these two prototypes together while applying what we learned in the two
 | What it can do | Change Calendar events and booking records, then attempt an email notification | Retrieve up to five passages and ask Gemini to answer with a filename |
 | Where to start | [Clinic export](Clinic%20Assistant%20%28Merged%29.json) · [Booking walkthrough](#booking-walkthrough) | [RAG export](RAG%20-%20Drive%20to%20Supabase%20Chat.json) · [Document search](#document-search) |
 
-The two workflows run independently. Clinic records are never sent to the document index by these exports.
+### Which version is documented here?
+
+The walkthrough and tests below describe the **39-node clinic export** in this repository. The **29-node clinic workflow** reviewed through n8n MCP sends a confirmation after saving and restricts cancellations to the booking owner. The export adds a second slot check, duplicate cleanup and doctor-initiated cancellations with an email notification.
+
+The **13-node document assistant** runs independently. Its description comes from the supplied export. Neither workflow sends appointment records to the document index.
 
 [Full workflow maps](WORKFLOWS.md) · [Setup](#run-the-project) · [Tests and limitations](#what-we-tested) · [Technical notes and SQL](CONTEXT.md)
 
