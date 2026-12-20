@@ -27,6 +27,10 @@ We designed and worked on both workflows together.
 | Anas Okka | [@OKKA5](https://github.com/OKKA5) | [Anas Okka](https://www.linkedin.com/in/anas-okka-a4a32b263/) |
 | Mohamed Rabea | [@mohamedr456](https://github.com/mohamedr456) | [Mohamed Rabea](https://www.linkedin.com/in/mohamed-rabea-991373261/) |
 | Youssef Joseph | [@Jox7](https://github.com/Jox7) | [Youssef Joseph](https://www.linkedin.com/in/youssef-joseph/) |
+<img width="816" height="440" alt="Screenshot 2026-12-20 112548" src="https://github.com/user-attachments/assets/876dd560-e98f-4e77-93de-6e0de415ba75" />
+
+<img width="737" height="445" alt="Screenshot 2026-12-20 112658" src="https://github.com/user-attachments/assets/6762d44f-f703-47e9-9f40-c3e6f93a6011" />
+
 
 ## Booking walkthrough
 
