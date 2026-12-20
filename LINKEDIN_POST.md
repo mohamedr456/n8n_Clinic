@@ -1,14 +1,12 @@
-During my two weeks at the Egyptian Banking Institute (EBI), I worked with Abdallah Ragab, Anas Okka and Youssef Joseph on two n8n projects as part of our data science and analytics training.
+During our two weeks at the Egyptian Banking Institute (EBI), Abdallah Ragab, Anas Okka, Youssef Joseph and I built two n8n projects as part of our data science and analytics training.
 
-One of the most useful tests we ran was trying to cancel someone else’s appointment.
+One detail I liked about our clinic assistant was how it handled cancellations. Patients could book and cancel appointments on Telegram in Arabic or English. But knowing a booking reference wasn’t enough. We tested what would happen if one patient tried to cancel another’s appointment. The workflow checked the Telegram chat ID against the booking record and turned the request down.
 
-We’d built a Telegram assistant that lets patients book, check and cancel clinic appointments in Arabic or English. In the test, we gave one patient the other’s booking reference. The workflow checked the Telegram chat ID against the booking record and rejected the request.
+For our second project, we used Gemini and Supabase to build a search assistant for Google Drive. We designed it to show which file an answer came from and say when the files didn’t cover the question.
 
-Our second project was a document assistant. We used Gemini and Supabase to index files from Google Drive and designed the chat to point back to the source file. Our test plan includes asking about dental coverage using a handbook that never mentions it. The answer we’re looking for is simply “The handbook doesn’t say.”
+My biggest takeaway was how much you learn from testing what an assistant should refuse to do.
 
-What stuck with me was how useful those negative examples were. They made us spell out exactly when the assistant should act, when it should stop, and why.
-
-We’ve shared the workflows, diagrams and local tests here.
+We’ve shared both workflows and the setup notes on GitHub.
 https://github.com/mohamedr456/n8n_Clinic
 
 #n8n #DataScience #RAG
